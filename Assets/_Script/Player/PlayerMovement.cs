@@ -1,7 +1,7 @@
 ﻿using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
-
+using UnityEngine.UI;
 public class PlayerMovement : MonoBehaviour
 {
     [SerializeField] private float Speed = 5f;
@@ -9,10 +9,12 @@ public class PlayerMovement : MonoBehaviour
     [SerializeField] LayerMask groundLayer;
     [SerializeField] float groundCheckRadius = 0.2f;
     [SerializeField] float jumpIndex = 15f;
+    [SerializeField] private Joystick joystick;
 
     [SerializeField] float dashSpeed = 18f;
     [SerializeField] float dashDuration = 0.15f;
     [SerializeField] float dashCooldown = 5f;
+    [SerializeField] private Image cooldownOverlay;
     [Header("Dash Ghost")]
     [SerializeField] private GameObject ghostPrefab;
     [SerializeField] private float ghostInterval = 0.04f;
@@ -45,7 +47,9 @@ public class PlayerMovement : MonoBehaviour
     }
     void GetInput()
     {
-        this.moveInput = Input.GetAxis("Horizontal");
+        float keyboardInput = Input.GetAxis("Horizontal");
+        float joystickInput = joystick != null ? joystick.Horizontal : 0f;
+        this.moveInput = Mathf.Abs(joystickInput) > Mathf.Abs(keyboardInput) ? joystickInput : keyboardInput;
     }
     private void FixedUpdate()
     {
@@ -66,12 +70,18 @@ public class PlayerMovement : MonoBehaviour
     }
     void Jump()
     {
-        if (Input.GetButtonDown("Jump") && this.jumpCount < this.maxJumpCount)
-        {
-            this.rb.velocity = new Vector2(rb.velocity.x, this.jumpIndex);
-            jumpCount++;
-        }
-        if (Input.GetButtonUp("Jump") && this.rb.velocity.y > 0f)
+        if (Input.GetButtonDown("Jump")) OnJumpButtonDown();
+        if (Input.GetButtonUp("Jump")) OnJumpButtonUp();
+    }
+    public void OnJumpButtonDown()
+    {
+        if (this.jumpCount >= this.maxJumpCount) return;
+        this.rb.velocity = new Vector2(rb.velocity.x, this.jumpIndex);
+        this.jumpCount++;
+    }
+    public void OnJumpButtonUp()
+    {
+        if (this.rb.velocity.y > 0f)
         {
             this.rb.velocity = new Vector2(this.rb.velocity.x, this.rb.velocity.y * 0.5f);
         }
@@ -91,10 +101,12 @@ public class PlayerMovement : MonoBehaviour
     }
     void Dash()
     {
-        if(Input.GetKeyDown(KeyCode.J) && this.canDash)
-        {
-            StartCoroutine(DashRoutine());
-        }
+        if (Input.GetKeyDown(KeyCode.J)) DashButton();
+    }
+    public void DashButton()
+    {
+        if (!this.canDash) return;
+        StartCoroutine(DashRoutine());
     }
     IEnumerator DashRoutine()
     {
@@ -113,8 +125,26 @@ public class PlayerMovement : MonoBehaviour
         this.rb.gravityScale = normalGravity;
         this.isDashing = false;
 
-        yield return new WaitForSeconds(this.dashCooldown);
+        yield return StartCoroutine(CooldownRoutine());
         this.canDash = true;
+    }
+    IEnumerator CooldownRoutine()
+    {
+        float timer = this.dashCooldown;
+        while (timer > 0f)
+        {
+            timer -= Time.deltaTime;
+            this.SetCooldownFill(timer / this.dashCooldown);
+            yield return null;
+        }
+        this.SetCooldownFill(0f);
+    }
+    void SetCooldownFill(float amount)
+    {
+        if (this.cooldownOverlay != null)
+        {
+            this.cooldownOverlay.fillAmount = amount;
+        }
     }
     void SpawnGhost()
     {
